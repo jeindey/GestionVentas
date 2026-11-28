@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -20,6 +22,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -31,7 +34,6 @@ fun VentaFormScreen(
     onEscanearQrClick: () -> Unit,
     onVolverClick: () -> Unit
 ) {
-    // Cuando el ViewModel confirma el guardado, la pantalla vuelve a la lista
     LaunchedEffect(uiState.guardadoExitosamente) {
         if (uiState.guardadoExitosamente) {
             onGuardarClick()
@@ -63,6 +65,29 @@ fun VentaFormScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+
+            // Si la venta está en estado Observada, mostrar alerta al vendedor
+            if (uiState.estado == ESTADO_OBSERVADA && uiState.observaciones.isNotBlank()) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0))
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "Venta Observada por Supervisor:",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color(0xFFE65100)
+                        )
+                        Text(
+                            text = uiState.observaciones,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFE65100)
+                        )
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = uiState.tipoServicio,
@@ -109,7 +134,6 @@ fun VentaFormScreen(
                 supportingText = { Text(uiState.codigoError ?: "") }
             )
 
-            // Recurso nativo: la cámara lee un QR ficticio con el código de autorización
             OutlinedButton(
                 onClick = onEscanearQrClick,
                 modifier = Modifier.fillMaxWidth()
@@ -128,11 +152,11 @@ fun VentaFormScreen(
                 value = uiState.observaciones,
                 onValueChange = viewModel::actualizarObservaciones,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Observaciones") }
+                label = { Text("Observaciones del vendedor") }
             )
 
             Text(
-                text = "Estado: ${uiState.estado}",
+                text = "Estado actual: ${uiState.estado}",
                 style = MaterialTheme.typography.labelLarge
             )
 
@@ -149,7 +173,7 @@ fun VentaFormScreen(
                     enabled = !uiState.guardando,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Guardar")
+                    Text("Guardar Borrador")
                 }
 
                 Button(

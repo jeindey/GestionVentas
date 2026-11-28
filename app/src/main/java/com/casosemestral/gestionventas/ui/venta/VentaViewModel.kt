@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.casosemestral.gestionventas.data.local.AppDatabase
 import com.casosemestral.gestionventas.data.local.VentaEntity
 import com.casosemestral.gestionventas.data.repository.VentaRepository
+import com.casosemestral.gestionventas.ui.login.RolUsuario
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,16 +17,17 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.format.ResolverStyle
 
-// ViewModel -> Repository -> DAO -> Room (la pantalla nunca toca la base de datos)
-class VentaViewModel(app: Application) : AndroidViewModel(app) {
-
-    private val repository = VentaRepository(
+// ViewModel -> Repository -> DAO/Retrofit -> Room / Spring Boot
+class VentaViewModel @JvmOverloads constructor(
+    app: Application,
+    private val repository: VentaRepository = VentaRepository(
         AppDatabase.getDatabase(app).ventaDao()
     )
+) : AndroidViewModel(app) {
 
     private val _uiState = MutableStateFlow(VentaUiState())
     val uiState: StateFlow<VentaUiState> = _uiState.asStateFlow()
-    // Formato de fecha estricto: dd/MM/aaaa (rechaza 31/02/2025, etc.)
+
     private val formatoFecha = DateTimeFormatter
         .ofPattern("dd/MM/uuuu")
         .withResolverStyle(ResolverStyle.STRICT)
@@ -41,6 +43,16 @@ class VentaViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         cargarVentas()
+    }
+
+    // ---------- Roles y Filtros ----------
+
+    fun actualizarRolActual(rol: RolUsuario) {
+        _uiState.update { it.copy(rolActual = rol) }
+    }
+
+    fun actualizarFiltroEstado(filtro: String) {
+        _uiState.update { it.copy(filtroEstado = filtro) }
     }
 
     // ---------- Eventos del formulario ----------
@@ -73,7 +85,6 @@ class VentaViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update { it.copy(busqueda = valor) }
     }
 
-    // El escáner leyó un QR ficticio: se usa como código de autorización y como respaldo
     fun onQrDetectado(contenido: String) {
         val codigo = contenido.trim()
         _uiState.update {
@@ -85,11 +96,10 @@ class VentaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---------- Validaciones mínimas ----------
+    // ---------- Validaciones ----------
 
     fun validarFormulario(): Boolean {
         val actual = _uiState.value
-        // Acepta coma o punto decimal ("1500,5" o "1500.5")
         val monto = actual.monto.trim().replace(',', '.').toDoubleOrNull()
 
         val tipoError =
@@ -128,21 +138,52 @@ class VentaViewModel(app: Application) : AndroidViewModel(app) {
             .all { it == null }
     }
 
-    // ---------- Lista ----------
+    // ---------- Lista y Sincronización ----------
 
     private fun cargarVentas() {
         viewModelScope.launch {
-            // Flow de Room: la lista se actualiza sola al insertar o modificar
             repository.obtenerVentas().collect { lista ->
                 _uiState.update { it.copy(ventas = lista) }
             }
         }
     }
 
-    // Deja el formulario vacío (se usa al pulsar "Nueva Venta")
+    fun sincronizarConServidor() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(sincronizando = true, mensajeSync = null) }
+            repository.sincronizarConServidor().fold(
+                onSuccess = { lista ->
+                    _uiState.update {
+                        it.copy(
+                            sincronizando = false,
+                            mensajeSync = "Sincronizado con servidor (${lista.size} ventas)"
+                        )
+                    }
+                },
+                onFailure = {
+                    _uiState.update {
+                        it.copy(
+                            sincronizando = false,
+                            mensajeSync = "Modo Offline: datos respaldados localmente en Room"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun limpiarMensajeSync() {
+        _uiState.update { it.copy(mensajeSync = null) }
+    }
+
     fun iniciarNuevaVenta() {
         _uiState.update {
-            VentaUiState(ventas = it.ventas, busqueda = it.busqueda)
+            VentaUiState(
+                ventas = it.ventas,
+                busqueda = it.busqueda,
+                filtroEstado = it.filtroEstado,
+                rolActual = it.rolActual
+            )
         }
     }
 
@@ -151,10 +192,9 @@ class VentaViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val venta = repository.obtenerVentaPorId(id) ?: return@launch
 
-            // Una venta validada no se puede modificar
             if (!venta.esEditable()) {
                 _uiState.update {
-                    it.copy(errorGeneral = "Una venta validada no se puede modificar")
+                    it.copy(errorGeneral = "Una venta validada o rechazada no se puede modificar")
                 }
                 return@launch
             }
@@ -177,12 +217,10 @@ class VentaViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Guardado ----------
 
-    // Guarda manteniendo el estado actual (Borrador por defecto)
     fun guardarVenta() {
         guardar(_uiState.value.estado)
     }
 
-    // Primero valida; el estado cambia solo si la venta realmente se guarda
     fun enviarRevision() {
         guardar(ESTADO_PENDIENTE)
     }
@@ -209,7 +247,6 @@ class VentaViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _uiState.update { it.copy(guardando = true, errorGeneral = null) }
 
-            // Código de autorización no duplicado (se ignora la propia venta al editar)
             val ventaConMismoCodigo = repository.obtenerVentaPorCodigo(codigoNormalizado)
             if (ventaConMismoCodigo != null && ventaConMismoCodigo.id != idEditando) {
                 _uiState.update {
@@ -223,7 +260,7 @@ class VentaViewModel(app: Application) : AndroidViewModel(app) {
                 if (original != null && !original.esEditable()) {
                     _uiState.update {
                         it.copy(
-                            errorGeneral = "Una venta validada no se puede modificar",
+                            errorGeneral = "Una venta validada o rechazada no se puede modificar",
                             guardando = false
                         )
                     }
@@ -234,14 +271,60 @@ class VentaViewModel(app: Application) : AndroidViewModel(app) {
                 repository.insertarVenta(venta)
             }
 
-            // Formulario limpio y aviso a la pantalla para que vuelva a la lista
             _uiState.update {
                 VentaUiState(
                     ventas = it.ventas,
                     busqueda = it.busqueda,
+                    filtroEstado = it.filtroEstado,
+                    rolActual = it.rolActual,
                     guardadoExitosamente = true
                 )
             }
+        }
+    }
+
+    // ---------- Acciones de Supervisor / Validador ----------
+
+    fun validarVenta(id: Int) {
+        viewModelScope.launch {
+            repository.cambiarEstado(id, ESTADO_VALIDADA)
+        }
+    }
+
+    fun rechazarVenta(id: Int) {
+        viewModelScope.launch {
+            repository.cambiarEstado(id, ESTADO_RECHAZADA)
+        }
+    }
+
+    fun solicitarObservar(venta: VentaEntity) {
+        _uiState.update {
+            it.copy(
+                ventaAObservar = venta,
+                textoObservacionDialog = venta.observaciones
+            )
+        }
+    }
+
+    fun actualizarTextoObservacionDialog(texto: String) {
+        _uiState.update { it.copy(textoObservacionDialog = texto) }
+    }
+
+    fun cancelarObservar() {
+        _uiState.update { it.copy(ventaAObservar = null, textoObservacionDialog = "") }
+    }
+
+    fun confirmarObservar() {
+        val venta = _uiState.value.ventaAObservar ?: return
+        val observacion = _uiState.value.textoObservacionDialog.trim()
+
+        viewModelScope.launch {
+            repository.cambiarEstado(
+                id = venta.id,
+                nuevoEstado = ESTADO_OBSERVADA,
+                observaciones = if (observacion.isNotBlank()) observacion else "Requiere corrección de datos"
+            )
+            _uiState.update { it.copy(ventaAObservar = null, textoObservacionDialog = "") }
         }
     }
 
@@ -259,7 +342,6 @@ class VentaViewModel(app: Application) : AndroidViewModel(app) {
         val venta = _uiState.value.ventaAEliminar ?: return
 
         viewModelScope.launch {
-            // Se vuelve a consultar la venta: solo se elimina si sigue siendo editable
             val actual = repository.obtenerVentaPorId(venta.id)
             if (actual != null && actual.esEditable()) {
                 repository.eliminarVenta(actual)

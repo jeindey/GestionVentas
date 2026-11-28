@@ -1,12 +1,14 @@
 package com.casosemestral.gestionventas.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.casosemestral.gestionventas.ui.indicadores.IndicadoresViewModel
 import com.casosemestral.gestionventas.ui.login.LoginScreen
 import com.casosemestral.gestionventas.ui.login.LoginViewModel
 import com.casosemestral.gestionventas.ui.menu.MenuScreen
@@ -23,12 +25,19 @@ fun AppNavigation(
 ) {
     val navController = rememberNavController()
 
-    // Un unico ViewModel de ventas compartido por lista, formulario y escaner
+    // ViewModels
     val loginViewModel: LoginViewModel = viewModel()
     val ventaViewModel: VentaViewModel = viewModel()
+    val indicadoresViewModel: IndicadoresViewModel = viewModel()
 
     val loginState by loginViewModel.uiState.collectAsState()
     val ventaState by ventaViewModel.uiState.collectAsState()
+    val indicadoresState by indicadoresViewModel.uiState.collectAsState()
+
+    // Sincronizar el rol del usuario autenticado con el VentaViewModel
+    LaunchedEffect(loginState.rol) {
+        ventaViewModel.actualizarRolActual(loginState.rol)
+    }
 
     NavHost(
         navController = navController,
@@ -49,6 +58,8 @@ fun AppNavigation(
         composable(Screen.Menu.route) {
             MenuScreen(
                 nombreUsuario = loginState.nombreUsuario,
+                indicadoresUiState = indicadoresState,
+                onRefrescarIndicadores = { indicadoresViewModel.cargarIndicadores() },
                 onRegistroVentasClick = {
                     navController.navigate(Screen.ListaVentas.route)
                 },
@@ -65,8 +76,9 @@ fun AppNavigation(
             ListaVentasScreen(
                 uiState = ventaState,
                 onBuscarChange = { ventaViewModel.actualizarBusqueda(it) },
+                onFiltroEstadoChange = { ventaViewModel.actualizarFiltroEstado(it) },
+                onSincronizarClick = { ventaViewModel.sincronizarConServidor() },
                 onNuevaVentaClick = {
-                    // Limpia cualquier dato que haya quedado en el formulario
                     ventaViewModel.iniciarNuevaVenta()
                     navController.navigate(Screen.VentaForm.route)
                 },
@@ -77,6 +89,12 @@ fun AppNavigation(
                 onEliminarClick = { ventaViewModel.solicitarEliminar(it) },
                 onConfirmarEliminar = { ventaViewModel.confirmarEliminar() },
                 onCancelarEliminar = { ventaViewModel.cancelarEliminar() },
+                onValidarClick = { id -> ventaViewModel.validarVenta(id) },
+                onRechazarClick = { id -> ventaViewModel.rechazarVenta(id) },
+                onSolicitarObservar = { venta -> ventaViewModel.solicitarObservar(venta) },
+                onTextoObservacionChange = { texto -> ventaViewModel.actualizarTextoObservacionDialog(texto) },
+                onConfirmarObservar = { ventaViewModel.confirmarObservar() },
+                onCancelarObservar = { ventaViewModel.cancelarObservar() },
                 onVolverClick = { navController.popBackStack() }
             )
         }

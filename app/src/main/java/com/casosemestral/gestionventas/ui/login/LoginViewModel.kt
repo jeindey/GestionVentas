@@ -6,17 +6,23 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-private data class CuentaFicticia(val clave: String, val nombre: String)
+private data class CuentaFicticia(
+    val clave: String,
+    val nombre: String,
+    val rol: RolUsuario
+)
 
 class LoginViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
 
-    // Cuentas FICTICIAS solo para la primera entrega (no son datos reales)
+    // Cuentas FICTICIAS con roles para pruebas de validación
     private val cuentasFicticias = mapOf(
-        "vendedor1" to CuentaFicticia("ven123", "Vendedor Uno"),
-        "vendedor2" to CuentaFicticia("ven456", "Vendedora Dos")
+        "vendedor1" to CuentaFicticia("ven123", "Vendedor Uno", RolUsuario.VENDEDOR),
+        "vendedor2" to CuentaFicticia("ven456", "Vendedora Dos", RolUsuario.VENDEDOR),
+        "supervisor" to CuentaFicticia("super123", "Supervisor de Ventas", RolUsuario.SUPERVISOR),
+        "validador" to CuentaFicticia("val123", "Validador Comercial", RolUsuario.SUPERVISOR)
     )
 
     fun onUsuarioChange(valor: String) {
@@ -53,6 +59,7 @@ class LoginViewModel : ViewModel() {
                 it.copy(
                     autenticado = true,
                     nombreUsuario = cuenta.nombre,
+                    rol = cuenta.rol,
                     errorGeneral = null
                 )
             }
@@ -61,7 +68,6 @@ class LoginViewModel : ViewModel() {
         }
     }
 
-    // La pantalla ya navego: se baja la bandera y se borra la clave escrita
     fun consumirAutenticacion() {
         _uiState.update { it.copy(autenticado = false, clave = "") }
     }

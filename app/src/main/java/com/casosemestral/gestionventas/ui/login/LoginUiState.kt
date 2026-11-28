@@ -7,5 +7,6 @@ data class LoginUiState(
     val claveError: String? = null,
     val errorGeneral: String? = null,
     val nombreUsuario: String = "",
+    val rol: RolUsuario = RolUsuario.VENDEDOR,
     val autenticado: Boolean = false
 )

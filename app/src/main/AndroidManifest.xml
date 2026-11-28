@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <!-- Permiso de red para llamadas HTTP/Retrofit -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Permiso para agregar la camara (lectura QR) -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- La camara es opcional para instalar la app -->
