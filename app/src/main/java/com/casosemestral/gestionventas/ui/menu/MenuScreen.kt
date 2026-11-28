@@ -16,11 +16,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.casosemestral.gestionventas.ui.indicadores.IndicadoresCard
+import com.casosemestral.gestionventas.ui.indicadores.IndicadoresUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MenuScreen(
     nombreUsuario: String,
+    indicadoresUiState: IndicadoresUiState = IndicadoresUiState(),
+    onRefrescarIndicadores: () -> Unit = {},
     onRegistroVentasClick: () -> Unit,
     onCerrarSesionClick: () -> Unit
 ) {
@@ -42,6 +46,11 @@ fun MenuScreen(
             Text(
                 text = "Bienvenido(a), $nombreUsuario",
                 style = MaterialTheme.typography.titleLarge
+            )
+
+            IndicadoresCard(
+                uiState = indicadoresUiState,
+                onRefrescarClick = onRefrescarIndicadores
             )
 
             Button(

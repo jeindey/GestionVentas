@@ -27,10 +27,8 @@ fun LoginScreen(
     viewModel: LoginViewModel,
     onLoginExitoso: () -> Unit
 ) {
-    // La View observa el estado del ViewModel
     val estado by viewModel.uiState.collectAsState()
 
-    // Cuando el ViewModel confirma el login, la View navega
     LaunchedEffect(estado.autenticado) {
         if (estado.autenticado) {
             onLoginExitoso()
@@ -88,10 +86,19 @@ fun LoginScreen(
                 Text("Ingresar")
             }
 
-            Text(
-                text = "Cuenta de prueba: vendedor1 / ven123",
-                style = MaterialTheme.typography.bodySmall
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Vendedor: vendedor1 / ven123",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "Supervisor: supervisor / super123",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
     }
 }
