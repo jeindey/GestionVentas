@@ -8,7 +8,9 @@ import com.casosemestral.gestionventas.util.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +21,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class VentaViewModelTest {
 
     @get:Rule
@@ -26,11 +29,12 @@ class VentaViewModelTest {
 
     private val application: Application = mockk(relaxed = true)
     private val repository: VentaRepository = mockk(relaxed = true)
+    private val ventasFlow = MutableStateFlow<List<VentaEntity>>(emptyList())
     private lateinit var viewModel: VentaViewModel
 
     @Before
     fun setup() {
-        coEvery { repository.obtenerVentas() } returns flowOf(emptyList())
+        coEvery { repository.obtenerVentas() } returns ventasFlow
         viewModel = VentaViewModel(application, repository)
     }
 
@@ -50,7 +54,7 @@ class VentaViewModelTest {
     @Test
     fun `validarFormulario debe fallar si la fecha tiene un formato invalido o no existe`() {
         viewModel.actualizarTipoServicio("Servicio TI")
-        viewModel.actualizarFecha("31/02/2025") // Fecha inexistente
+        viewModel.actualizarFecha("31/02/2025")
         viewModel.actualizarCliente("Cliente Test")
         viewModel.actualizarMonto("1000")
         viewModel.actualizarCodigo("COD123")
@@ -103,6 +107,33 @@ class VentaViewModelTest {
     }
 
     @Test
+    fun `actualizarObservaciones actualiza el campo observaciones en UiState`() {
+        viewModel.actualizarObservaciones("Detalle de respaldo")
+
+        assertEquals("Detalle de respaldo", viewModel.uiState.value.observaciones)
+    }
+
+    @Test
+    fun `solicitarObservar establece ventaAObservar y limpia texto de observacion`() {
+        val venta = VentaEntity(
+            id = 6,
+            tipoServicio = "Servicio Dental",
+            fechaOperacion = "14/11/2026",
+            cliente = "Cliente Observar",
+            monto = 32000.0,
+            codigoAutorizacion = "OBS-06",
+            observaciones = "",
+            respaldoUri = null,
+            estado = ESTADO_PENDIENTE
+        )
+
+        viewModel.solicitarObservar(venta)
+
+        assertEquals(venta, viewModel.uiState.value.ventaAObservar)
+        assertEquals("", viewModel.uiState.value.textoObservacionDialog)
+    }
+
+    @Test
     fun `guardarVenta debe llamar al repositorio cuando el formulario es valido`() = runTest {
         viewModel.actualizarTipoServicio("Servicio Cloud")
         viewModel.actualizarFecha("20/03/2025")
@@ -114,16 +145,127 @@ class VentaViewModelTest {
         coEvery { repository.insertarVenta(any()) } returns Result.success(mockk())
 
         viewModel.guardarVenta()
+        advanceUntilIdle()
 
         coVerify(exactly = 1) { repository.insertarVenta(any()) }
         assertTrue(viewModel.uiState.value.guardadoExitosamente)
     }
 
     @Test
+    fun `guardarVenta debe bloquear codigo de autorizacion duplicado`() = runTest {
+        viewModel.actualizarTipoServicio("Servicio Cloud")
+        viewModel.actualizarFecha("20/03/2025")
+        viewModel.actualizarCliente("Empresa X")
+        viewModel.actualizarMonto("250000")
+        viewModel.actualizarCodigo("dup-01")
+
+        coEvery { repository.obtenerVentaPorCodigo("DUP-01") } returns VentaEntity(
+            id = 2,
+            tipoServicio = "Servicio Cloud",
+            fechaOperacion = "20/03/2025",
+            cliente = "Empresa Y",
+            monto = 100000.0,
+            codigoAutorizacion = "DUP-01",
+            observaciones = "",
+            respaldoUri = null,
+            estado = ESTADO_PENDIENTE
+        )
+
+        viewModel.guardarVenta()
+        advanceUntilIdle()
+
+        assertEquals("Código ya registrado", viewModel.uiState.value.codigoError)
+        assertFalse(viewModel.uiState.value.guardadoExitosamente)
+        coVerify(exactly = 0) { repository.insertarVenta(any()) }
+    }
+
+    @Test
+    fun `enviarRevision con datos validos envia venta en estado Pendiente de revision`() = runTest {
+        viewModel.actualizarTipoServicio("Convenio Dental")
+        viewModel.actualizarFecha("28/11/2026")
+        viewModel.actualizarCliente("Cliente Ficticio")
+        viewModel.actualizarMonto("42000")
+        viewModel.actualizarCodigo("REV-888")
+
+        coEvery { repository.obtenerVentaPorCodigo("REV-888") } returns null
+        coEvery { repository.insertarVenta(any()) } returns Result.success(mockk())
+
+        viewModel.enviarRevision()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            repository.insertarVenta(match {
+                it.codigoAutorizacion == "REV-888" &&
+                        it.estado == ESTADO_PENDIENTE
+            })
+        }
+        assertNull(viewModel.uiState.value.errorGeneral)
+    }
+
+    @Test
+    fun `cargarVentaParaEditar no carga venta cuando no es editable como Validada`() = runTest {
+        val ventaValidada = VentaEntity(
+            id = 9,
+            tipoServicio = "Servicio Dental",
+            fechaOperacion = "10/11/2026",
+            cliente = "Cliente Validado",
+            monto = 30000.0,
+            codigoAutorizacion = "VAL-09",
+            observaciones = "Aprobada",
+            respaldoUri = null,
+            estado = ESTADO_VALIDADA
+        )
+        ventasFlow.value = listOf(ventaValidada)
+        coEvery { repository.obtenerVentaPorId(9) } returns ventaValidada
+        advanceUntilIdle()
+
+        viewModel.cargarVentaParaEditar(9)
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.ventaSeleccionadaId)
+        assertNotNull(viewModel.uiState.value.errorGeneral)
+    }
+
+    @Test
+    fun `cargarVentaParaEditar carga datos cuando la venta es editable como Borrador`() = runTest {
+        val borrador = VentaEntity(
+            id = 3,
+            tipoServicio = "Automotriz",
+            fechaOperacion = "12/11/2026",
+            cliente = "Cliente Borrador",
+            monto = 19000.0,
+            codigoAutorizacion = "BOR-03",
+            observaciones = "Pendiente de completar",
+            respaldoUri = null,
+            estado = ESTADO_BORRADOR
+        )
+        ventasFlow.value = listOf(borrador)
+        coEvery { repository.obtenerVentaPorId(3) } returns borrador
+        advanceUntilIdle()
+
+        viewModel.cargarVentaParaEditar(3)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(3, state.ventaSeleccionadaId)
+        assertEquals("Automotriz", state.tipoServicio)
+        assertEquals("BOR-03", state.codigoAutorizacion)
+    }
+
+    @Test
     fun `validarVenta de supervisor debe invocar cambiarEstado en el repositorio`() = runTest {
         viewModel.validarVenta(10)
+        advanceUntilIdle()
 
         coVerify(exactly = 1) { repository.cambiarEstado(10, ESTADO_VALIDADA, null) }
+    }
+
+    @Test
+    fun `rechazarVenta de supervisor debe invocar cambiarEstado con Rechazada`() = runTest {
+        viewModel.rechazarVenta(10)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.cambiarEstado(10, ESTADO_RECHAZADA, null) }
     }
 
     @Test
@@ -143,6 +285,7 @@ class VentaViewModelTest {
         viewModel.actualizarTextoObservacionDialog("Falta firma en documento de respaldo")
 
         viewModel.confirmarObservar()
+        advanceUntilIdle()
 
         coVerify(exactly = 1) {
             repository.cambiarEstado(5, ESTADO_OBSERVADA, "Falta firma en documento de respaldo")
@@ -164,3 +307,4 @@ class VentaViewModelTest {
         assertEquals(RolUsuario.SUPERVISOR, viewModel.uiState.value.rolActual)
     }
 }
+

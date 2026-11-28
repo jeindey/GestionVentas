@@ -135,7 +135,11 @@ fun QrScanner(
             liberado.set(true)
             analysis.clearAnalyzer()
             cameraProvider?.unbindAll()
-            scanner.close()
+            try {
+                scanner.close()
+            } catch (_: Exception) {
+                // Evita cierre abrupto si ML Kit aún finaliza una tarea pendiente
+            }
             analysisExecutor.shutdown()
             Log.d(TAG, "Recursos de camara liberados")
         }

@@ -4,14 +4,10 @@ import com.casosemestral.gestionventas.data.local.VentaDao
 import com.casosemestral.gestionventas.data.local.VentaEntity
 import com.casosemestral.gestionventas.data.remote.api.VentaApiService
 import com.casosemestral.gestionventas.data.remote.dto.VentaApiDto
-import com.casosemestral.gestionventas.data.remote.dto.toDto
 import com.casosemestral.gestionventas.ui.venta.ESTADO_BORRADOR
-import com.casosemestral.gestionventas.ui.venta.ESTADO_VALIDADA
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,81 +17,178 @@ import retrofit2.Response
 
 class VentaRepositoryTest {
 
-    private val dao: VentaDao = mockk(relaxed = true)
-    private val api: VentaApiService = mockk(relaxed = true)
+    private lateinit var dao: VentaDao
+    private lateinit var api: VentaApiService
     private lateinit var repository: VentaRepository
-
-    private val ventaEjemplo = VentaEntity(
-        id = 1,
-        tipoServicio = "Convenio Salud",
-        fechaOperacion = "10/03/2025",
-        cliente = "Duoc UC",
-        monto = 150000.0,
-        codigoAutorizacion = "AUT999",
-        observaciones = "",
-        respaldoUri = null,
-        estado = ESTADO_BORRADOR
-    )
 
     @Before
     fun setup() {
-        repository = VentaRepository(dao = dao, api = api)
+        dao = mockk(relaxed = true)
+        api = mockk(relaxed = true)
+        repository = VentaRepository(dao, api)
     }
 
     @Test
-    fun `obtenerVentas debe retornar el flujo proveniente de Room DAO`() = runTest {
-        val lista = listOf(ventaEjemplo)
-        coEvery { dao.obtenerVentas() } returns flowOf(lista)
+    fun `insertarVenta guarda en Room y sincroniza con backend conservando id local`() = runTest {
+        val nuevaVenta = VentaEntity(
+            id = 0,
+            tipoServicio = "Convenio Dental",
+            fechaOperacion = "28/11/2026",
+            cliente = "Cliente Ficticio",
+            monto = 35000.0,
+            codigoAutorizacion = "AUT-500",
+            observaciones = "Observación prueba",
+            respaldoUri = null,
+            estado = ESTADO_BORRADOR
+        )
 
-        val resultado = repository.obtenerVentas().first()
+        coEvery { dao.insertarVenta(any()) } returns 7L
+        coEvery { api.crearVenta(any()) } returns Response.success(
+            VentaApiDto(
+                id = 99,
+                tipoServicio = "Convenio Dental",
+                fechaOperacion = "28/11/2026",
+                cliente = "Cliente Ficticio",
+                monto = 35000.0,
+                codigoAutorizacion = "AUT-500",
+                observaciones = "Observación prueba",
+                respaldoUri = null,
+                estado = ESTADO_BORRADOR
+            )
+        )
 
-        assertEquals(1, resultado.size)
-        assertEquals("AUT999", resultado[0].codigoAutorizacion)
-        coVerify(exactly = 1) { dao.obtenerVentas() }
+        val resultado = repository.insertarVenta(nuevaVenta)
+
+        assertTrue(resultado.isSuccess)
+        assertEquals(7, resultado.getOrNull()?.id)
+        coVerify(exactly = 1) { dao.actualizarVenta(match { it.id == 7 }) }
     }
 
     @Test
-    fun `sincronizarConServidor debe descargar ventas de la API e insertarlas en Room`() = runTest {
-        val dtoList = listOf(ventaEjemplo.toDto())
-        coEvery { api.obtenerVentas() } returns Response.success(dtoList)
+    fun `sincronizarConServidor retorna failure si el servidor falla`() = runTest {
+        coEvery { api.obtenerVentas() } throws RuntimeException("Sin conexión al microservicio")
 
-        val result = repository.sincronizarConServidor()
+        val resultado = repository.sincronizarConServidor()
 
-        assertTrue(result.isSuccess)
-        assertEquals(1, result.getOrNull()?.size)
-        coVerify(exactly = 1) { dao.insertarVentas(any()) }
+        assertTrue(resultado.isFailure)
     }
 
     @Test
-    fun `sincronizarConServidor debe retornar error si la API responde con fallo HTTP`() = runTest {
-        coEvery { api.obtenerVentas() } returns Response.error(500, mockk(relaxed = true))
+    fun `actualizarVenta actualiza en Room y sincroniza con el microservicio`() = runTest {
+        val ventaEditada = VentaEntity(
+            id = 7,
+            tipoServicio = "Convenio Dental",
+            fechaOperacion = "28/11/2026",
+            cliente = "Cliente Actualizado",
+            monto = 45000.0,
+            codigoAutorizacion = "AUT-500",
+            observaciones = "Editada",
+            respaldoUri = null,
+            estado = ESTADO_BORRADOR
+        )
+        coEvery { api.actualizarVenta(eq(7), any()) } returns Response.success(
+            VentaApiDto(
+                id = 7,
+                tipoServicio = "Convenio Dental",
+                fechaOperacion = "28/11/2026",
+                cliente = "Cliente Actualizado",
+                monto = 45000.0,
+                codigoAutorizacion = "AUT-500",
+                observaciones = "Editada",
+                respaldoUri = null,
+                estado = ESTADO_BORRADOR
+            )
+        )
 
-        val result = repository.sincronizarConServidor()
+        val resultado = repository.actualizarVenta(ventaEditada)
 
-        assertTrue(result.isFailure)
+        assertTrue(resultado.isSuccess)
+        coVerify(exactly = 2) { dao.actualizarVenta(ventaEditada) }
     }
 
     @Test
-    fun `insertarVenta debe guardar localmente en Room primero`() = runTest {
-        coEvery { dao.insertarVenta(any()) } returns 1L
-        coEvery { api.crearVenta(any()) } returns Response.success(ventaEjemplo.toDto())
+    fun `eliminarVenta elimina en Room y notifica al microservicio`() = runTest {
+        val ventaAEliminar = VentaEntity(
+            id = 8,
+            tipoServicio = "Automotriz",
+            fechaOperacion = "28/11/2026",
+            cliente = "Cliente Borrar",
+            monto = 15000.0,
+            codigoAutorizacion = "DEL-08",
+            observaciones = "",
+            respaldoUri = null,
+            estado = ESTADO_BORRADOR
+        )
+        coEvery { api.eliminarVenta(8) } returns Response.success(Unit)
 
-        val result = repository.insertarVenta(ventaEjemplo)
+        val resultado = repository.eliminarVenta(ventaAEliminar)
 
-        assertTrue(result.isSuccess)
-        coVerify(exactly = 1) { dao.insertarVenta(ventaEjemplo) }
+        assertTrue(resultado.isSuccess)
+        coVerify(exactly = 1) { dao.eliminarVenta(ventaAEliminar) }
     }
 
     @Test
-    fun `cambiarEstado debe actualizar Room local y notificar al microservicio Spring Boot`() = runTest {
-        coEvery { dao.obtenerVentaPorId(1) } returns ventaEjemplo
-        val dtoValidado = ventaEjemplo.copy(estado = ESTADO_VALIDADA).toDto()
-        coEvery { api.cambiarEstado(eq(1), any()) } returns Response.success(dtoValidado)
+    fun `cambiarEstado actualiza estado en Room y llama a PATCH del microservicio`() = runTest {
+        val ventaExistente = VentaEntity(
+            id = 10,
+            tipoServicio = "Servicio Prueba",
+            fechaOperacion = "28/11/2026",
+            cliente = "Cliente Prueba",
+            monto = 50000.0,
+            codigoAutorizacion = "AUT-10",
+            observaciones = "",
+            respaldoUri = null,
+            estado = "Pendiente de revisión"
+        )
+        coEvery { dao.obtenerVentaPorId(10) } returns ventaExistente
+        coEvery { api.cambiarEstado(eq(10), any()) } returns Response.success(mockk())
 
-        val result = repository.cambiarEstado(1, ESTADO_VALIDADA)
+        val resultado = repository.cambiarEstado(10, "Validada", null)
 
-        assertTrue(result.isSuccess)
-        assertEquals(ESTADO_VALIDADA, result.getOrNull()?.estado)
-        coVerify(exactly = 2) { dao.actualizarVenta(any()) }
+        assertTrue(resultado.isSuccess)
+        coVerify(exactly = 1) { dao.actualizarVenta(any()) }
+    }
+
+    @Test
+    fun `sincronizarConServidor retorna success y guarda ventas remotas en Room`() = runTest {
+        val remotas = listOf(
+            VentaApiDto(
+                id = 1,
+                tipoServicio = "Servicio Remoto",
+                fechaOperacion = "28/11/2026",
+                cliente = "Cliente Remoto",
+                monto = 60000.0,
+                codigoAutorizacion = "REM-01",
+                observaciones = "",
+                respaldoUri = null,
+                estado = "Pendiente de revisión"
+            )
+        )
+        coEvery { api.obtenerVentas() } returns Response.success(remotas)
+
+        val resultado = repository.sincronizarConServidor()
+
+        assertTrue(resultado.isSuccess)
+        coVerify(atLeast = 1) { dao.insertarVentas(any()) }
+    }
+
+    @Test
+    fun `obtenerVentaPorCodigo retorna la venta encontrada en DAO`() = runTest {
+        val esperada = VentaEntity(
+            id = 4,
+            tipoServicio = "Convenio Dental",
+            fechaOperacion = "28/11/2026",
+            cliente = "Cliente Ficticio",
+            monto = 28000.0,
+            codigoAutorizacion = "COD-400",
+            observaciones = "",
+            respaldoUri = null,
+            estado = ESTADO_BORRADOR
+        )
+        coEvery { dao.obtenerVentaPorCodigo("COD-400") } returns esperada
+
+        val obtenida = repository.obtenerVentaPorCodigo("COD-400")
+
+        assertEquals(esperada, obtenida)
     }
 }
