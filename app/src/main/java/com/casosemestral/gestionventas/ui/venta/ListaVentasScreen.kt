@@ -111,7 +111,7 @@ fun ListaVentasScreen(
                     Column {
                         Text("Gestión de Ventas")
                         Text(
-                            text = "Rol: ${if (uiState.rolActual == RolUsuario.SUPERVISOR) "Supervisor / Validador" else "Vendedor"}",
+                            text = "Rol: ${uiState.rolActual.etiqueta}",
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
@@ -315,7 +315,7 @@ private fun VentaCard(
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
-            } else if (rolActual == RolUsuario.SUPERVISOR) {
+            } else if (rolActual.puedeValidarVentas) {
                 // Acciones de revisión / aprobación para el Supervisor
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -347,6 +347,14 @@ private fun VentaCard(
                         }
                     }
                 }
+            }
+            if (rolActual == RolUsuario.AUDITOR) {
+                Text(
+                    text = "Modo auditoría: solo lectura",
+                    color = MaterialTheme.colorScheme.outline,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
             }
         }
     }

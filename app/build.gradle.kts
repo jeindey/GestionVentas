@@ -31,6 +31,10 @@ android {
     }
 
     buildTypes {
+        // Habilita el reporte de cobertura de pruebas unitarias (tarea createDebugUnitTestCoverageReport)
+        debug {
+            enableUnitTestCoverage = true
+        }
         release {
             isMinifyEnabled = false
             val keyStoreFile = rootProject.file("gestionventas_key.jks")

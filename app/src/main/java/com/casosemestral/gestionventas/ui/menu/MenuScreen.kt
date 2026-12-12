@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.casosemestral.gestionventas.ui.indicadores.IndicadoresCard
 import com.casosemestral.gestionventas.ui.indicadores.IndicadoresUiState
+import com.casosemestral.gestionventas.ui.login.RolUsuario
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,7 +27,10 @@ fun MenuScreen(
     indicadoresUiState: IndicadoresUiState = IndicadoresUiState(),
     onRefrescarIndicadores: () -> Unit = {},
     onRegistroVentasClick: () -> Unit,
-    onCerrarSesionClick: () -> Unit
+    onCerrarSesionClick: () -> Unit,
+    rol: RolUsuario = RolUsuario.VENDEDOR,
+    onPerfilClick: () -> Unit = {},
+    onAdminUsuariosClick: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -48,6 +52,11 @@ fun MenuScreen(
                 style = MaterialTheme.typography.titleLarge
             )
 
+            Text(
+                text = "Rol: ${rol.etiqueta}",
+                style = MaterialTheme.typography.bodyMedium
+            )
+
             IndicadoresCard(
                 uiState = indicadoresUiState,
                 onRefrescarClick = onRefrescarIndicadores
@@ -58,6 +67,23 @@ fun MenuScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Registro de ventas")
+            }
+
+            OutlinedButton(
+                onClick = onPerfilClick,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Mi perfil")
+            }
+
+            // Opción exclusiva del rol Administrador
+            if (rol.puedeAdministrarUsuarios) {
+                OutlinedButton(
+                    onClick = onAdminUsuariosClick,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Administrar usuarios")
+                }
             }
 
             OutlinedButton(

@@ -7,4 +7,8 @@ sealed class Screen(val route: String) {
     data object ListaVentas : Screen("lista_ventas")
     data object VentaForm : Screen("venta_form")
     data object QrScanner : Screen("qr_scanner")
+    data object Registro : Screen("registro")
+    data object RecuperarClave : Screen("recuperar_clave")
+    data object Perfil : Screen("perfil")
+    data object AdminUsuarios : Screen("admin_usuarios")
 }

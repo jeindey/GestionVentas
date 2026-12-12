@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 // Singleton para proveer las instancias de Retrofit y OkHttpClient con soporte de Logs
 object RetrofitClient {
 
-    private const val BASE_URL_INDICADORES = "https://mindicador.cl/"
+    private const val BASE_URL_INDICADORES = "https://www.mindicador.cl"
     // 10.0.2.2 es la IP del host vista desde el emulador Android para conectar con Spring Boot en localhost:8080
     private const val BASE_URL_SPRINGBOOT = "http://10.0.2.2:8080/"
 

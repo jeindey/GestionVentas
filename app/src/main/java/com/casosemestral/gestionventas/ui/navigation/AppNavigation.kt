@@ -8,7 +8,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.casosemestral.gestionventas.ui.admin.AdminUsuariosScreen
+import com.casosemestral.gestionventas.ui.admin.AdminUsuariosViewModel
 import com.casosemestral.gestionventas.ui.indicadores.IndicadoresViewModel
+import com.casosemestral.gestionventas.ui.perfil.PerfilScreen
+import com.casosemestral.gestionventas.ui.perfil.PerfilViewModel
+import com.casosemestral.gestionventas.ui.recuperar.RecuperarClaveScreen
+import com.casosemestral.gestionventas.ui.recuperar.RecuperarClaveViewModel
+import com.casosemestral.gestionventas.ui.registro.RegistroScreen
+import com.casosemestral.gestionventas.ui.registro.RegistroViewModel
 import com.casosemestral.gestionventas.ui.login.LoginScreen
 import com.casosemestral.gestionventas.ui.login.LoginViewModel
 import com.casosemestral.gestionventas.ui.menu.MenuScreen
@@ -51,7 +59,46 @@ fun AppNavigation(
                     navController.navigate(Screen.Menu.route) {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
-                }
+                },
+                onRegistrarseClick = { navController.navigate(Screen.Registro.route) },
+                onRecuperarClaveClick = { navController.navigate(Screen.RecuperarClave.route) }
+            )
+        }
+
+        composable(Screen.Registro.route) {
+            val registroViewModel: RegistroViewModel = viewModel()
+            RegistroScreen(
+                viewModel = registroViewModel,
+                onRegistroExitoso = { navController.popBackStack() },
+                onVolverClick = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.RecuperarClave.route) {
+            val recuperarViewModel: RecuperarClaveViewModel = viewModel()
+            RecuperarClaveScreen(
+                viewModel = recuperarViewModel,
+                onClaveCambiada = { navController.popBackStack() },
+                onVolverClick = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.Perfil.route) {
+            val perfilViewModel: PerfilViewModel = viewModel()
+            PerfilScreen(
+                usuarioSesion = loginState.usuarioId,
+                viewModel = perfilViewModel,
+                onPerfilGuardado = { nombre -> loginViewModel.actualizarNombreSesion(nombre) },
+                onVolverClick = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.AdminUsuarios.route) {
+            val adminViewModel: AdminUsuariosViewModel = viewModel()
+            AdminUsuariosScreen(
+                usuarioSesion = loginState.usuarioId,
+                viewModel = adminViewModel,
+                onVolverClick = { navController.popBackStack() }
             )
         }
 
@@ -63,6 +110,9 @@ fun AppNavigation(
                 onRegistroVentasClick = {
                     navController.navigate(Screen.ListaVentas.route)
                 },
+                rol = loginState.rol,
+                onPerfilClick = { navController.navigate(Screen.Perfil.route) },
+                onAdminUsuariosClick = { navController.navigate(Screen.AdminUsuarios.route) },
                 onCerrarSesionClick = {
                     loginViewModel.cerrarSesion()
                     navController.navigate(Screen.Login.route) {

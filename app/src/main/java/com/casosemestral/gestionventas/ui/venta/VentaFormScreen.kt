@@ -1,5 +1,10 @@
 package com.casosemestral.gestionventas.ui.venta
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -147,6 +152,39 @@ fun VentaFormScreen(
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+
+            // Recurso nativo 2: Galería (Photo Picker) para adjuntar la foto de la boleta/vale.
+            // El Photo Picker no requiere permiso de almacenamiento (permiso mínimo).
+            val context = LocalContext.current
+            val galeriaLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.PickVisualMedia()
+            ) { uri ->
+                if (uri != null) {
+                    try {
+                        // Mantiene el acceso a la imagen después de reiniciar la app
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    } catch (e: SecurityException) {
+                        // Si el proveedor no permite acceso persistente, se usa solo en esta sesión
+                    }
+                    viewModel.onComprobanteSeleccionado(uri.toString())
+                }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    galeriaLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Adjuntar foto del comprobante (galería)")
+            }
+
+            ComprobantePreview(uri = uiState.respaldoUri)
 
             OutlinedTextField(
                 value = uiState.observaciones,

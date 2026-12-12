@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,7 +26,9 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun LoginScreen(
     viewModel: LoginViewModel,
-    onLoginExitoso: () -> Unit
+    onLoginExitoso: () -> Unit,
+    onRegistrarseClick: () -> Unit = {},
+    onRecuperarClaveClick: () -> Unit = {}
 ) {
     val estado by viewModel.uiState.collectAsState()
 
@@ -86,6 +89,14 @@ fun LoginScreen(
                 Text("Ingresar")
             }
 
+            TextButton(onClick = onRecuperarClaveClick) {
+                Text("¿Olvidaste tu contraseña?")
+            }
+
+            TextButton(onClick = onRegistrarseClick) {
+                Text("¿No tienes cuenta? Regístrate")
+            }
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -96,6 +107,14 @@ fun LoginScreen(
                 )
                 Text(
                     text = "Supervisor: supervisor / super123",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "Administrador: admin / admin123",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "Auditor: auditor / audi123",
                     style = MaterialTheme.typography.bodySmall
                 )
             }

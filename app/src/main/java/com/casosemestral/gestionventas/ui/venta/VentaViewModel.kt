@@ -96,6 +96,12 @@ class VentaViewModel @JvmOverloads constructor(
         }
     }
 
+    // ---------- Recurso nativo 2: Galería (foto del comprobante) ----------
+
+    fun onComprobanteSeleccionado(uri: String) {
+        _uiState.update { it.copy(respaldoUri = uri) }
+    }
+
     // ---------- Validaciones ----------
 
     fun validarFormulario(): Boolean {
